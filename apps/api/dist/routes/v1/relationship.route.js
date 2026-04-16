@@ -1,0 +1,16 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const relationship_controller_1 = require("../../controllers/relationship.controller");
+const auth_1 = require("../../middleware/auth");
+const requireRole_1 = require("../../middleware/requireRole");
+const validate_1 = require("../../middleware/validate");
+const relationship_validator_1 = require("../../validators/relationship.validator");
+const router = (0, express_1.Router)();
+router.use(auth_1.authenticateUser);
+router.get('/', relationship_controller_1.getGraph);
+router.post('/', (0, requireRole_1.requireRole)(['platform_admin', 'data_steward']), (0, validate_1.validateRequest)(relationship_validator_1.createRelationshipSchema), relationship_controller_1.createRelationship);
+router.put('/:id', (0, requireRole_1.requireRole)(['platform_admin', 'data_steward']), (0, validate_1.validateRequest)(relationship_validator_1.updateRelationshipSchema), relationship_controller_1.updateRelationship);
+router.delete('/:id', (0, requireRole_1.requireRole)(['platform_admin', 'data_steward']), relationship_controller_1.deleteRelationship);
+router.post('/auto-detect', (0, requireRole_1.requireRole)(['platform_admin', 'data_steward']), relationship_controller_1.autoDetect);
+exports.default = router;

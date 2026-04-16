@@ -1,0 +1,62 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.getCollectionData = void 0;
+const mongoose_1 = __importDefault(require("mongoose"));
+const permission_service_1 = require("../services/permission.service");
+const errors_1 = require("../utils/errors");
+const response_1 = require("../utils/response");
+const getCollectionData = async (req, res, next) => {
+    try {
+        const { collectionName } = req.params;
+        if (!collectionName) {
+            throw new errors_1.AppError(400, 'BAD_REQUEST', 'Missing collectionName parameter.');
+        }
+        if (!req.permissions) {
+            throw new errors_1.AppError(500, 'SERVER_ERROR', 'Security enforcement middleware bypassed unexpectedly.');
+        }
+        const db = mongoose_1.default.connection.db;
+        if (!db) {
+            throw new errors_1.AppError(500, 'DB_ERROR', 'Database connection not available.');
+        }
+        // Apply Field and Row restrictions based on resolved permissions
+        const projection = permission_service_1.PermissionService.buildMongoProjection(req.permissions);
+        const limit = Math.min(parseInt(req.query.limit) || 50, 500);
+        const page = Math.max(parseInt(req.query.page) || 1, 1);
+        const skip = (page - 1) * limit;
+        const { limit: _l, page: _p, ...filters } = req.query;
+        let matchQuery = permission_service_1.PermissionService.buildMongoQuery(req.permissions);
+        if (Object.keys(filters).length > 0) {
+            // Security: ensure user only filters on fields they can actually see
+            permission_service_1.PermissionService.assertFieldsAccessible(Object.keys(filters), req.permissions);
+            if (Object.keys(matchQuery).length > 0) {
+                matchQuery = { $and: [matchQuery, filters] };
+            }
+            else {
+                matchQuery = filters;
+            }
+        }
+        const data = await db.collection(collectionName)
+            .find(matchQuery)
+            .project(projection)
+            .skip(skip)
+            .limit(limit)
+            .toArray();
+        const totalRecords = await db.collection(collectionName).countDocuments(matchQuery);
+        (0, response_1.sendSuccess)(res, 200, {
+            data,
+            pagination: {
+                total: totalRecords,
+                page,
+                limit,
+                hasMore: (skip + data.length) < totalRecords
+            }
+        });
+    }
+    catch (err) {
+        next(err);
+    }
+};
+exports.getCollectionData = getCollectionData;
